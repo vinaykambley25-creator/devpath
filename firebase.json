@@ -1,0 +1,16 @@
+{
+  "hosting": {
+    "source": ".",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "tests/**",
+      "scripts/**"
+    ],
+    "frameworksBackend": {
+      "region": "us-central1",
+      "memory": "1GiB"
+    }
+  }
+}

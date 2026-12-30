@@ -1,0 +1,7 @@
+{
+  "editor.formatOnSave": false,
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "files.exclude": {
+    ".next": true
+  }
+}

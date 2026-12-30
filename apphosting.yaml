@@ -1,0 +1,29 @@
+# Firebase App Hosting configuration for DEVPATH (project: devpath-c0b7e)
+# Docs: https://firebase.google.com/docs/app-hosting/configure
+
+runConfig:
+  minInstances: 0
+  maxInstances: 2
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 1024
+
+env:
+  - variable: NODE_ENV
+    value: production
+  # Production PostgreSQL URL (strongly recommended over ephemeral SQLite):
+  # Store as a Firebase App Hosting secret before deploying:
+  #   firebase apphosting:secrets:set DATABASE_URL
+  - variable: DATABASE_URL
+    value: "file:./dev.db"
+    availability:
+      - RUNTIME
+  # Replace with a strong random secret stored via:
+  #   firebase apphosting:secrets:set SESSION_SECRET
+  - variable: SESSION_SECRET
+    value: "replace-via-firebase-apphosting-secrets-before-public-launch"
+    availability:
+      - RUNTIME
+  # Optional: unlock live Gemini responses in AI Tutor & AI Tools Hub
+  # - variable: GEMINI_API_KEY
+  #   secret: GEMINI_API_KEY

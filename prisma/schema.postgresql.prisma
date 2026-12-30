@@ -1,0 +1,14 @@
+// Production PostgreSQL mirror schema for DEVPATH.
+// To deploy on PostgreSQL: copy this file over schema.prisma, set DATABASE_URL to your Postgres URI, and run `npx prisma migrate deploy`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Identical models as prisma/schema.prisma (copy model definitions from schema.prisma when migrating to PostgreSQL).
+// All structured JSON fields are portable String columns so migrations stay lossless across SQLite and PostgreSQL.
