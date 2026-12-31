@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -35,6 +35,8 @@ import { SearchModal } from "./SearchModal";
 import { DevPathLogo } from "./DevPathLogo";
 import { IntroExperience } from "./motion/IntroExperience";
 import { PageTransition } from "./motion/PageTransition";
+import { AuthGate, type GateUser } from "./AuthGate";
+import { firebaseLogout, isFirebaseAuthEnabled } from "@/lib/firebase-client";
 
 interface NavUser {
   id: string;
@@ -82,7 +84,7 @@ const GROUPS = [
 ];
 
 export function AppShell({
-  user,
+  user: initialUser,
   children,
 }: {
   user: NavUser | null;
@@ -93,17 +95,31 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [fbUser, setFbUser] = useState<GateUser | null>(null);
+  const user = isFirebaseAuthEnabled() ? fbUser : initialUser;
+
+  const handleAuthUser = useCallback((u: GateUser | null) => {
+    setFbUser(u);
+  }, []);
 
   async function handleLogout() {
+    if (isFirebaseAuthEnabled()) {
+      await firebaseLogout();
+      setFbUser(null);
+      router.push("/");
+      return;
+    }
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
     router.refresh();
   }
 
   return (
-    <div className="flex min-h-screen">
+    <>
       <IntroExperience />
-      {/* Persistent Desktop Expandable Sidebar (matches user Bento reference UI on EVERY page incl. Home!) */}
+      <AuthGate onAuthUser={handleAuthUser}>
+      <div className="flex min-h-screen">
+        {/* Persistent Desktop Expandable Sidebar (matches user Bento reference UI on EVERY page incl. Home!) */}
       <aside
         className={`app-sidebar hidden lg:flex flex-col sticky top-0 h-screen shrink-0 border-r border-[#253454] bg-[#0d1427] transition-all duration-300 ease-out z-40 ${
           collapsed ? "w-[76px]" : "w-[258px]"
@@ -217,13 +233,13 @@ export function AppShell({
             {user?.role === "ADMIN" && (
               <Link
                 href="/admin"
-                title={collapsed ? "Admin CMS" : undefined}
-                className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-[#a7b2cb] hover:bg-[#15213c] hover:text-white transition ${
+                title={collapsed ? "Admin Panel" : undefined}
+                className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-[#c4b5fd] hover:bg-[#8055ff]/15 hover:text-white transition ${
                   collapsed ? "justify-center px-0" : ""
                 }`}
               >
                 <Shield className="h-4 w-4 shrink-0 text-[#a66bff]" />
-                {!collapsed && <span>Admin CMS</span>}
+                {!collapsed && <span>Admin &amp; Approvals</span>}
               </Link>
             )}
           </div>
@@ -292,6 +308,17 @@ export function AppShell({
                   })}
                 </div>
               ))}
+              {user?.role === "ADMIN" && (
+                <div className="pt-2 border-t border-[#253454]">
+                  <Link
+                    href="/admin"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center gap-2.5 rounded-lg bg-[#8055ff]/15 px-2.5 py-2 text-xs font-bold text-[#c4b5fd] hover:text-white"
+                  >
+                    <Shield className="h-4 w-4 text-[#a66bff]" /> Admin &amp; Approvals
+                  </Link>
+                </div>
+              )}
             </div>
           </aside>
         </div>
@@ -367,13 +394,18 @@ export function AppShell({
 
             {user ? (
               <Link
-                href="/profile"
+                href={user.role === "ADMIN" ? "/admin" : "/profile"}
                 className="flex items-center gap-2 rounded-full border border-[#253454] bg-[#111b33] py-1 pl-1 pr-3 text-xs font-semibold text-white hover:border-[#3478ff] transition"
               >
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#3478ff] to-[#8055ff] text-[11px] font-bold text-white keep-white">
                   {user.name.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="hidden sm:inline max-w-[110px] truncate">{user.name.split(" ")[0]}</span>
+                {user.role === "ADMIN" && (
+                  <span className="hidden md:inline rounded-full bg-[#8055ff]/25 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#c4b5fd]">
+                    Admin
+                  </span>
+                )}
               </Link>
             ) : (
               <Link
@@ -391,5 +423,7 @@ export function AppShell({
         </main>
       </div>
     </div>
+    </AuthGate>
+    </>
   );
 }

@@ -49,6 +49,27 @@ export function SearchModal() {
         if (res.ok) {
           const data = await res.json();
           setResults(data.results || []);
+          return;
+        }
+        throw new Error("Search API unavailable");
+      } catch {
+        try {
+          const idxRes = await fetch("/search-index.json");
+          if (idxRes.ok) {
+            const idx = (await idxRes.json()) as SearchResult[];
+            const needle = trimmed.toLowerCase();
+            const hits = idx
+              .filter(
+                (item) =>
+                  item.title.toLowerCase().includes(needle) ||
+                  item.description.toLowerCase().includes(needle) ||
+                  item.category.toLowerCase().includes(needle)
+              )
+              .slice(0, 20);
+            setResults(hits);
+          }
+        } catch {
+          setResults([]);
         }
       } finally {
         setLoading(false);

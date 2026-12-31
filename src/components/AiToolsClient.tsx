@@ -17,7 +17,7 @@ import {
   AlertTriangle,
   CheckCircle2,
 } from "lucide-react";
-import type { AiToolId, AiToolOutput } from "@/lib/ai-tools-engine";
+import { runBuiltinAiTool, type AiToolId, type AiToolOutput } from "@/lib/ai-tools-engine";
 
 const TOOLS: Array<{
   id: AiToolId;
@@ -131,14 +131,23 @@ export function AiToolsClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tool: activeId, input, extra }),
       });
-      const data = await res.json();
       if (!res.ok) {
+        if (res.status === 404 || res.status === 405) {
+          setResult(runBuiltinAiTool({ tool: activeId, input, extra }));
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
         setError(data.error || "Unable to run tool");
-      } else {
-        setResult(data.result);
+        return;
       }
+      const data = await res.json();
+      setResult(data.result);
     } catch {
-      setError("Network error while running tool");
+      if (input.trim().length < 5) {
+        setError("Please enter at least 5 characters.");
+      } else {
+        setResult(runBuiltinAiTool({ tool: activeId, input, extra }));
+      }
     } finally {
       setLoading(false);
     }

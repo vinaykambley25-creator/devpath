@@ -4,9 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Terminal, ArrowRight, Loader2 } from "lucide-react";
+import {
+  firebaseLogin,
+  formatFirebaseAuthError,
+  isFirebaseAuthEnabled,
+} from "@/lib/firebase-client";
 
 export default function LoginPage() {
   const router = useRouter();
+  const useFirebase = isFirebaseAuthEnabled();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -17,6 +23,11 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
+      if (useFirebase) {
+        await firebaseLogin(email, password);
+        router.push("/");
+        return;
+      }
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -30,8 +41,8 @@ export default function LoginPage() {
       }
       router.push(data.user?.onboardingCompleted ? "/dashboard" : "/onboarding");
       router.refresh();
-    } catch {
-      setError("Network error. Please try again.");
+    } catch (err) {
+      setError(useFirebase ? formatFirebaseAuthError(err) : "Network error. Please try again.");
       setLoading(false);
     }
   }
@@ -54,16 +65,19 @@ export default function LoginPage() {
             </div>
           )}
           <div>
-            <label htmlFor="email" className="mb-1.5 block text-xs font-medium text-slate-300">Username or Email</label>
+            <label htmlFor="email" className="mb-1.5 block text-xs font-medium text-slate-300">
+              {useFirebase ? "Username" : "Username or Email"}
+            </label>
             <input
               id="email"
               type="text"
               required
+              minLength={3}
               autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-xl border border-slate-700 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white outline-none focus:border-blue-500"
-              placeholder="Enter username or email"
+              placeholder={useFirebase ? "Enter your username" : "Enter username or email"}
             />
           </div>
           <div>

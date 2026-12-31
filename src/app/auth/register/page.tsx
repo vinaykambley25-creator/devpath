@@ -4,9 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Terminal, ArrowRight, Loader2 } from "lucide-react";
+import {
+  firebaseRegister,
+  formatFirebaseAuthError,
+  isFirebaseAuthEnabled,
+} from "@/lib/firebase-client";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const useFirebase = isFirebaseAuthEnabled();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -18,6 +24,11 @@ export default function RegisterPage() {
     setError("");
     setLoading(true);
     try {
+      if (useFirebase) {
+        await firebaseRegister(name, email, password);
+        router.push("/");
+        return;
+      }
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -31,8 +42,8 @@ export default function RegisterPage() {
       }
       router.push("/onboarding");
       router.refresh();
-    } catch {
-      setError("Network error. Please try again.");
+    } catch (err) {
+      setError(useFirebase ? formatFirebaseAuthError(err) : "Network error. Please try again.");
       setLoading(false);
     }
   }
@@ -68,16 +79,19 @@ export default function RegisterPage() {
             />
           </div>
           <div>
-            <label htmlFor="email" className="mb-1.5 block text-xs font-medium text-slate-300">Email Address</label>
+            <label htmlFor="email" className="mb-1.5 block text-xs font-medium text-slate-300">
+              {useFirebase ? "Username" : "Email Address"}
+            </label>
             <input
               id="email"
-              type="email"
+              type={useFirebase ? "text" : "email"}
               required
-              autoComplete="email"
+              minLength={useFirebase ? 3 : undefined}
+              autoComplete={useFirebase ? "username" : "email"}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-xl border border-slate-700 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white outline-none focus:border-blue-500"
-              placeholder="you@example.com"
+              placeholder={useFirebase ? "Choose a username" : "you@example.com"}
             />
           </div>
           <div>

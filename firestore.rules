@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == "devpath2026@users.devpath.app";
+    }
+
+    match /users/{userId} {
+      // Admin (Devpath2026) has full read/write/delete access to manage and approve all users
+      allow read, write, delete: if isAdmin();
+
+      // Any signed-in user can read their OWN record to check approval status
+      allow read: if request.auth != null && request.auth.uid == userId;
+
+      // Newly registered users can only create their OWN record with status "pending" and role "STUDENT"
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.role == "STUDENT"
+        && request.resource.data.status == "pending";
+
+      // Regular users cannot approve themselves or modify status/role
+      allow update, delete: if false;
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

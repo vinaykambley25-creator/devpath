@@ -97,6 +97,7 @@ export interface SafeUser {
 }
 
 export async function getCurrentUser(): Promise<SafeUser | null> {
+  if (process.env.STATIC_EXPORT === "1") return null;
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken) return null;
