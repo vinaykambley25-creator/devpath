@@ -513,23 +513,37 @@ aside nav a.gradient-btn {
    LIGHT MODE ADAPTATIONS (when user toggles Sun/Moon in header)
    ============================================================ */
 html[data-theme="light"] .bg-\[\#080d1b\],
+html[data-theme="light"] .bg-\[\#080d1b\]\/95,
+html[data-theme="light"] .bg-\[\#080d1b\]\/90,
+html[data-theme="light"] .bg-\[\#080d1b\]\/80,
+html[data-theme="light"] .bg-\[\#080d1b\]\/60,
 html[data-theme="light"] .bg-\[\#050816\],
 html[data-theme="light"] .bg-\[\#070b1a\],
 html[data-theme="light"] .bg-\[\#070b1a\]\/70,
 html[data-theme="light"] .bg-\[\#070d20\],
 html[data-theme="light"] .bg-\[\#070c1e\],
 html[data-theme="light"] .bg-\[\#060b1c\],
-html[data-theme="light"] .bg-\[\#050a18\],
+html[data-theme="light"] .bg-\[\#050a18\] {
+  background-color: #f4f7fc !important;
+}
 html[data-theme="light"] .bg-\[\#0d1427\],
+html[data-theme="light"] .bg-\[\#0d1427\]\/95,
+html[data-theme="light"] .bg-\[\#0d1427\]\/90,
 html[data-theme="light"] .bg-\[\#0d1427\]\/80,
 html[data-theme="light"] .bg-\[\#0d1427\]\/70,
 html[data-theme="light"] .bg-\[\#0d1427\]\/60,
+html[data-theme="light"] .bg-\[\#0b132b\] {
+  background-color: #ffffff !important;
+}
 html[data-theme="light"] .bg-\[\#111b33\],
+html[data-theme="light"] .bg-\[\#111b33\]\/95,
 html[data-theme="light"] .bg-\[\#111b33\]\/90,
 html[data-theme="light"] .bg-\[\#111b33\]\/80,
 html[data-theme="light"] .bg-\[\#15213c\],
-html[data-theme="light"] .bg-\[\#15213c\]\/70 {
-  background-color: #f1f5fb !important;
+html[data-theme="light"] .bg-\[\#15213c\]\/70,
+html[data-theme="light"] .bg-\[\#15213c\]\/45,
+html[data-theme="light"] .bg-\[\#15213c\]\/40 {
+  background-color: #eef3fb !important;
 }
 html[data-theme="light"] .text-\[\#c4b5fd\] {
   color: #5b21b6 !important;
@@ -576,12 +590,27 @@ html[data-theme="light"] .border-slate-800\/60,
 html[data-theme="light"] .border-slate-700,
 html[data-theme="light"] .border-slate-700\/80,
 html[data-theme="light"] .border-slate-700\/70,
-html[data-theme="light"] .border-\[\#253454\] {
-  border-color: #dde5f1 !important;
+html[data-theme="light"] .border-\[\#253454\],
+html[data-theme="light"] .border-\[\#253454\]\/80,
+html[data-theme="light"] .border-\[\#253454\]\/60,
+html[data-theme="light"] .border-\[\#253454\]\/55,
+html[data-theme="light"] .border-white\/10 {
+  border-color: #d6e0f0 !important;
+}
+html[data-theme="light"] .divide-\[\#253454\]\/60 > :not(:first-child),
+html[data-theme="light"] .divide-\[\#253454\]\/55 > :not(:first-child) {
+  border-color: #e2e8f0 !important;
 }
 
-html[data-theme="light"] .text-white:not(.gradient-btn):not(.keep-white):not(.devpath-hero-bg *):not(pre *):not(button.bg-purple-600):not(.from-blue-600):not(.from-blue-600 *) {
+html[data-theme="light"] .text-white:not(.gradient-btn):not(.gradient-btn *):not(.keep-white):not(.keep-white *):not(.devpath-hero-bg *):not(pre *):not(button.bg-purple-600):not(.from-blue-600):not(.from-blue-600 *):not(.from-\[\#8055ff\]):not(.from-\[\#8055ff\] *):not(.from-\[\#3478ff\]):not(.from-\[\#3478ff\] *):not(.bg-\[\#3478ff\]):not(.bg-\[\#3478ff\] *) {
   color: #0f172a !important;
+}
+html[data-theme="light"] .from-\[\#8055ff\].text-white,
+html[data-theme="light"] .from-\[\#3478ff\].text-white,
+html[data-theme="light"] .bg-\[\#3478ff\].text-white,
+html[data-theme="light"] .gradient-btn,
+html[data-theme="light"] .gradient-btn * {
+  color: #ffffff !important;
 }
 html[data-theme="light"] .text-slate-100:not(.devpath-hero-bg *):not(pre *),
 html[data-theme="light"] .text-slate-200:not(.devpath-hero-bg *):not(pre *) {
@@ -613,13 +642,20 @@ html[data-theme="light"] .text-purple-300:not(.devpath-hero-bg *):not(pre *),
 html[data-theme="light"] .text-purple-200:not(.devpath-hero-bg *):not(pre *) { color: #6d28d9 !important; }
 html[data-theme="light"] .text-emerald-400:not(.devpath-hero-bg *):not(pre *),
 html[data-theme="light"] .text-emerald-300:not(.devpath-hero-bg *):not(pre *),
-html[data-theme="light"] .text-emerald-200:not(.devpath-hero-bg *):not(pre *) { color: #047857 !important; }
+html[data-theme="light"] .text-emerald-200:not(.devpath-hero-bg *):not(pre *),
+html[data-theme="light"] .text-emerald-100:not(.devpath-hero-bg *):not(pre *) { color: #047857 !important; }
 html[data-theme="light"] .text-amber-400:not(.devpath-hero-bg *):not(pre *),
 html[data-theme="light"] .text-amber-300:not(.devpath-hero-bg *):not(pre *),
-html[data-theme="light"] .text-amber-200:not(.devpath-hero-bg *):not(pre *) { color: #b45309 !important; }
+html[data-theme="light"] .text-amber-200:not(.devpath-hero-bg *):not(pre *),
+html[data-theme="light"] .text-amber-100:not(.devpath-hero-bg *):not(pre *) { color: #b45309 !important; }
 html[data-theme="light"] .text-rose-400:not(.devpath-hero-bg *):not(pre *),
 html[data-theme="light"] .text-rose-300:not(.devpath-hero-bg *):not(pre *),
-html[data-theme="light"] .text-rose-200:not(.devpath-hero-bg *):not(pre *) { color: #be123c !important; }
+html[data-theme="light"] .text-rose-200:not(.devpath-hero-bg *):not(pre *),
+html[data-theme="light"] .text-rose-100:not(.devpath-hero-bg *):not(pre *) { color: #be123c !important; }
+html[data-theme="light"] .text-sky-100:not(.devpath-hero-bg *):not(pre *),
+html[data-theme="light"] .text-indigo-100:not(.devpath-hero-bg *):not(pre *) { color: #1e3a8a !important; }
+html[data-theme="light"] .text-\[\#f6b94a\]:not(.devpath-hero-bg *) { color: #b45309 !important; }
+html[data-theme="light"] .text-\[\#f16c75\]:not(.devpath-hero-bg *) { color: #be123c !important; }
 
 html[data-theme="light"] pre,
 html[data-theme="light"] textarea.font-mono {
