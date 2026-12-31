@@ -34,6 +34,7 @@ import {
   type SiteConfig,
 } from "@/lib/firebase-site";
 import { DevPathLogo } from "./DevPathLogo";
+import { ThemeToggle } from "./ThemeToggle";
 
 export interface GateUser {
   id: string;
@@ -202,6 +203,9 @@ export function AuthGate({
     const isRejected = status === "rejected" || status === "disabled";
     return (
       <div className="fixed inset-0 z-[150] flex items-center justify-center bg-[#080d1b] px-4 py-8">
+        <div className="fixed right-4 top-4 z-20">
+          <ThemeToggle />
+        </div>
         <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
           <div className="bg-aurora-1 absolute -top-24 left-[18%] h-[420px] w-[420px] rounded-full bg-[#3478ff]/15 blur-[120px]" />
           <div className="bg-aurora-2 absolute bottom-0 right-[15%] h-[380px] w-[380px] rounded-full bg-[#8055ff]/18 blur-[120px]" />
@@ -314,6 +318,9 @@ export function AuthGate({
 
   return (
     <div className="fixed inset-0 z-[150] flex items-center justify-center overflow-y-auto bg-[#080d1b] px-4 py-8">
+      <div className="fixed right-4 top-4 z-20">
+        <ThemeToggle />
+      </div>
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         <div className="bg-aurora-1 absolute -top-24 left-[18%] h-[420px] w-[420px] rounded-full bg-[#3478ff]/15 blur-[120px]" />
         <div className="bg-aurora-2 absolute bottom-0 right-[15%] h-[380px] w-[380px] rounded-full bg-[#8055ff]/18 blur-[120px]" />
