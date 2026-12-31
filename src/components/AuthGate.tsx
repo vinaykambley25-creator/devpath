@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { onAuthStateChanged, type User as FirebaseUser } from "firebase/auth";
 import {
   ArrowRight,
@@ -45,6 +45,7 @@ export function AuthGate({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const enabled = isFirebaseAuthEnabled();
   const [checking, setChecking] = useState(enabled);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
@@ -260,7 +261,10 @@ export function AuthGate({
         }
         await firebaseRegister(name, username, password);
       } else {
-        await firebaseLogin(username, password);
+        const signedIn = await firebaseLogin(username, password);
+        if (isAdminFirebaseUser(signedIn.email)) {
+          router.push("/admin");
+        }
       }
     } catch (err) {
       setError(formatFirebaseAuthError(err));
@@ -409,9 +413,13 @@ export function AuthGate({
               <>
                 Register &amp; Request Access <ArrowRight className="h-4 w-4" />
               </>
+            ) : username.trim().toLowerCase() === "devpath2026" ? (
+              <>
+                Sign In to Admin Console <ArrowRight className="h-4 w-4" />
+              </>
             ) : (
               <>
-                Sign In to DEVPATH <ArrowRight className="h-4 w-4" />
+                Sign In <ArrowRight className="h-4 w-4" />
               </>
             )}
           </button>

@@ -4,15 +4,18 @@ import { useEffect, useMemo, useState } from "react";
 import { onAuthStateChanged, type User as FirebaseUser } from "firebase/auth";
 import {
   Ban,
+  Check,
   CheckCircle2,
   Clock,
   ExternalLink,
   Loader2,
+  RefreshCw,
   Search,
   Shield,
   Trash2,
   UserCheck,
   Users,
+  X,
   XCircle,
 } from "lucide-react";
 import {
@@ -26,7 +29,22 @@ import {
   type UserApprovalStatus,
 } from "@/lib/firebase-client";
 
-type FilterTab = "all" | UserApprovalStatus;
+type FilterTab = "pending" | "approved" | "rejected" | "disabled" | "blocked" | "all";
+
+function formatDate(ts?: { toDate?: () => Date } | null): string {
+  try {
+    if (!ts || typeof ts.toDate !== "function") return "Just now";
+    return ts.toDate().toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "—";
+  }
+}
 
 export function SparkAdminPanel() {
   const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
@@ -37,7 +55,8 @@ export function SparkAdminPanel() {
   const [filter, setFilter] = useState<FilterTab>("all");
   const [search, setSearch] = useState("");
   const [busyUid, setBusyUid] = useState<string | null>(null);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<{ text: string; tone: "ok" | "warn" } | null>(null);
+  const [subKey, setSubKey] = useState(0);
 
   useEffect(() => {
     const auth = getFirebaseAuth();
@@ -74,44 +93,69 @@ export function SparkAdminPanel() {
       unsubAuth();
       if (unsubUsers) unsubUsers();
     };
-  }, []);
+  }, [subKey]);
+
+  // Separate admin owner from student registrations for crisp counts
+  const studentUsers = useMemo(
+    () => users.filter((u) => u.role !== "ADMIN"),
+    [users]
+  );
+
+  const pendingUsers = useMemo(
+    () => studentUsers.filter((u) => u.status === "pending"),
+    [studentUsers]
+  );
 
   const counts = useMemo(() => {
-    const pending = users.filter((u) => u.status === "pending").length;
-    const approved = users.filter((u) => u.status === "approved").length;
-    const rejectedOrDisabled = users.filter(
-      (u) => u.status === "rejected" || u.status === "disabled"
-    ).length;
-    return { total: users.length, pending, approved, rejectedOrDisabled };
-  }, [users]);
+    const pending = pendingUsers.length;
+    const approved = studentUsers.filter((u) => u.status === "approved").length;
+    const rejected = studentUsers.filter((u) => u.status === "rejected").length;
+    const disabled = studentUsers.filter((u) => u.status === "disabled").length;
+    return {
+      total: studentUsers.length,
+      pending,
+      approved,
+      rejected,
+      disabled,
+      blocked: rejected + disabled,
+    };
+  }, [studentUsers, pendingUsers]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users.filter((u) => {
-      if (filter !== "all" && u.status !== filter) return false;
+    return studentUsers.filter((u) => {
+      if (filter === "blocked") {
+        if (u.status !== "rejected" && u.status !== "disabled") return false;
+      } else if (filter !== "all" && u.status !== filter) {
+        return false;
+      }
       if (!q) return true;
       return (
         u.username.toLowerCase().includes(q) ||
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q)
+        (u.name || "").toLowerCase().includes(q)
       );
     });
-  }, [users, filter, search]);
+  }, [studentUsers, filter, search]);
 
-  function flash(msg: string) {
-    setToast(msg);
-    setTimeout(() => setToast(""), 2800);
+  function notify(text: string, tone: "ok" | "warn" = "ok") {
+    setToast({ text, tone });
+    setTimeout(() => setToast(null), 3200);
   }
 
   async function setStatus(u: SparkUserRecord, next: UserApprovalStatus) {
     setBusyUid(u.uid);
+    setDbError("");
     try {
       await adminSetUserStatus(u.uid, next);
-      flash(
-        next === "approved"
-          ? `Approved @${u.username} — they can access DEVPATH now!`
-          : `Updated @${u.username} to ${next}.`
-      );
+      if (next === "approved") {
+        notify(`Approved @${u.username}. They now have access to DEVPATH.`, "ok");
+      } else if (next === "rejected") {
+        notify(`Rejected @${u.username}. Access denied.`, "warn");
+      } else if (next === "disabled") {
+        notify(`Disabled @${u.username}. Access paused.`, "warn");
+      } else {
+        notify(`Moved @${u.username} back to pending.`, "ok");
+      }
     } catch (err) {
       setDbError(formatFirebaseAuthError(err));
     } finally {
@@ -120,17 +164,17 @@ export function SparkAdminPanel() {
   }
 
   async function removeUser(u: SparkUserRecord) {
-    if (u.role === "ADMIN") return;
     if (
       typeof window !== "undefined" &&
-      !window.confirm(`Remove @${u.username} from the DEVPATH user list?`)
+      !window.confirm(`Permanently remove @${u.username} from the DEVPATH users list?`)
     ) {
       return;
     }
     setBusyUid(u.uid);
+    setDbError("");
     try {
       await adminDeleteUserRecord(u.uid);
-      flash(`Removed @${u.username} record.`);
+      notify(`Removed @${u.username}.`, "warn");
     } catch (err) {
       setDbError(formatFirebaseAuthError(err));
     } finally {
@@ -148,203 +192,310 @@ export function SparkAdminPanel() {
 
   if (!authUser || !isAdminFirebaseUser(authUser.email)) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
+      <div className="mx-auto max-w-md px-4 py-20 text-center space-y-4">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f16c75]/15 border border-[#f16c75]/35">
           <Shield className="h-7 w-7 text-[#f16c75]" />
         </div>
         <h1 className="text-2xl font-extrabold text-white">Admin Access Only</h1>
         <p className="text-sm text-[#a7b2cb]">
-          This panel is restricted to the DEVPATH administrator account (<strong className="text-white">Devpath2026</strong>).
+          Sign in with the <strong className="text-white">Devpath2026</strong> admin account to manage registrations and approvals.
         </p>
       </div>
     );
   }
 
-  const formatDate = (ts?: { toDate?: () => Date } | null) => {
-    try {
-      if (!ts || typeof ts.toDate !== "function") return "Just now";
-      return ts.toDate().toLocaleString("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
-    } catch {
-      return "—";
-    }
-  };
+  const statCards: Array<{
+    tab: FilterTab;
+    label: string;
+    value: number;
+    icon: typeof Users;
+    accent: string;
+    ring: string;
+  }> = [
+    {
+      tab: "all",
+      label: "All Registered",
+      value: counts.total,
+      icon: Users,
+      accent: "text-[#3478ff]",
+      ring: "border-[#3478ff]/50 bg-[#3478ff]/10",
+    },
+    {
+      tab: "pending",
+      label: "Pending Approval",
+      value: counts.pending,
+      icon: Clock,
+      accent: "text-[#f6b94a]",
+      ring: counts.pending > 0 ? "border-[#f6b94a]/60 bg-[#f6b94a]/10" : "border-[#253454]",
+    },
+    {
+      tab: "approved",
+      label: "Approved Users",
+      value: counts.approved,
+      icon: UserCheck,
+      accent: "text-[#20c997]",
+      ring: "border-[#20c997]/40 bg-[#20c997]/5",
+    },
+    {
+      tab: "blocked",
+      label: "Rejected / Disabled",
+      value: counts.blocked,
+      icon: Ban,
+      accent: "text-[#f16c75]",
+      ring: "border-[#f16c75]/35 bg-[#f16c75]/5",
+    },
+  ];
+
+  const tabs: Array<{ id: FilterTab; label: string; count: number }> = [
+    { id: "pending", label: "Pending", count: counts.pending },
+    { id: "approved", label: "Approved", count: counts.approved },
+    { id: "rejected", label: "Rejected", count: counts.rejected },
+    { id: "disabled", label: "Disabled", count: counts.disabled },
+    { id: "all", label: "All Users", count: counts.total },
+  ];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 space-y-7">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-6">
+      {/* Top Heading */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#253454]/80 pb-5">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#8055ff]/40 bg-[#8055ff]/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#c4b5fd]">
-            <Shield className="h-3.5 w-3.5" /> Admin Control Panel
-          </span>
-          <h1 className="mt-2 text-3xl font-extrabold text-white">
-            User Approvals &amp; Management
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            User Approvals
           </h1>
           <p className="mt-1 text-sm text-[#a7b2cb]">
-            Signed in as <strong className="text-[#20c8f5]">Devpath2026</strong>. Approve new registrations live — unlocked students enter DEVPATH instantly.
+            Review everyone who registered on DEVPATH — approve, reject, disable, or remove accounts in one click.
           </p>
         </div>
 
-        <a
-          href="https://console.firebase.google.com/project/devpath-c0b7e/authentication/users"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 rounded-xl border border-[#253454] bg-[#111b33] px-4 py-2.5 text-xs font-semibold text-[#a7b2cb] hover:border-[#3478ff] hover:text-white transition shrink-0"
-        >
-          Firebase Auth Console <ExternalLink className="h-3.5 w-3.5" />
-        </a>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSubKey((k) => k + 1)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#253454] bg-[#111b33] px-3.5 py-2 text-xs font-semibold text-[#a7b2cb] hover:border-[#3478ff] hover:text-white transition cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          </button>
+          <a
+            href="https://console.firebase.google.com/project/devpath-c0b7e/authentication/users"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#253454] bg-[#111b33] px-3.5 py-2 text-xs font-semibold text-[#a7b2cb] hover:border-[#3478ff] hover:text-white transition"
+          >
+            Auth Console <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
       </div>
 
+      {/* Toast Feedback */}
       {toast && (
-        <div className="flex items-center gap-2 rounded-xl border border-[#20c997]/40 bg-[#20c997]/15 px-4 py-3 text-xs font-semibold text-emerald-200 anim-fade-up">
-          <CheckCircle2 className="h-4 w-4 text-[#20c997]" /> {toast}
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold anim-fade-up ${
+            toast.tone === "ok"
+              ? "border-[#20c997]/40 bg-[#20c997]/15 text-emerald-200"
+              : "border-[#f6b94a]/40 bg-[#f6b94a]/15 text-amber-100"
+          }`}
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {toast.text}
         </div>
       )}
 
+      {/* Database Error Banner */}
       {dbError && (
-        <div className="rounded-2xl border border-[#f6b94a]/45 bg-[#f6b94a]/10 p-5 space-y-2 text-xs text-amber-100">
-          <div className="font-bold text-sm text-[#f6b94a]">
-            One-time Cloud Firestore setup needed (free Spark plan)
-          </div>
+        <div className="rounded-2xl border border-[#f16c75]/45 bg-[#f16c75]/10 p-4 text-xs text-rose-100 space-y-1">
+          <div className="font-bold text-sm text-[#f16c75]">Database Error</div>
           <p>{dbError}</p>
-          <p>
-            Open{" "}
-            <a
-              href="https://console.firebase.google.com/project/devpath-c0b7e/firestore"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-[#20c8f5]"
-            >
-              Firebase Console → Firestore Database
-            </a>{" "}
-            and click <strong>Create database</strong> (choose <strong>Start in production mode</strong>), then let the rules deploy.
-          </p>
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="glass-card rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs text-[#a7b2cb]">
-            Total Users <Users className="h-4 w-4 text-[#3478ff]" />
-          </div>
-          <div className="mt-2 text-3xl font-extrabold text-white">{counts.total}</div>
-        </div>
-        <div className="glass-card rounded-2xl p-5 border-[#f6b94a]/40">
-          <div className="flex items-center justify-between text-xs text-[#f6b94a] font-semibold">
-            Pending Approval <Clock className="h-4 w-4" />
-          </div>
-          <div className="mt-2 text-3xl font-extrabold text-[#f6b94a]">{counts.pending}</div>
-        </div>
-        <div className="glass-card rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs text-[#20c997]">
-            Approved <UserCheck className="h-4 w-4" />
-          </div>
-          <div className="mt-2 text-3xl font-extrabold text-white">{counts.approved}</div>
-        </div>
-        <div className="glass-card rounded-2xl p-5">
-          <div className="flex items-center justify-between text-xs text-[#f16c75]">
-            Rejected / Disabled <Ban className="h-4 w-4" />
-          </div>
-          <div className="mt-2 text-3xl font-extrabold text-white">{counts.rejectedOrDisabled}</div>
-        </div>
-      </div>
-
-      {/* Filters & Search */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ["all", "All"],
-              ["pending", `Pending (${counts.pending})`],
-              ["approved", "Approved"],
-              ["rejected", "Rejected"],
-              ["disabled", "Disabled"],
-            ] as Array<[FilterTab, string]>
-          ).map(([id, label]) => (
+      {/* 4 Clickable Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {statCards.map((c) => {
+          const Icon = c.icon;
+          const active = filter === c.tab;
+          return (
             <button
-              key={id}
+              key={c.tab}
               type="button"
-              onClick={() => setFilter(id)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
-                filter === id
-                  ? "bg-gradient-to-r from-[#8055ff] to-[#3478ff] text-white"
-                  : "border border-[#253454] bg-[#111b33] text-[#a7b2cb] hover:text-white"
+              onClick={() => setFilter(c.tab)}
+              className={`text-left rounded-2xl border p-4 sm:p-5 transition cursor-pointer bg-[#0d1427] hover:bg-[#111b33] ${
+                active ? "ring-2 ring-[#3478ff] " + c.ring : c.ring
               }`}
             >
-              {label}
+              <div className="flex items-center justify-between text-xs font-medium text-[#a7b2cb]">
+                <span>{c.label}</span>
+                <Icon className={`h-4 w-4 ${c.accent}`} />
+              </div>
+              <div className={`mt-2 text-3xl font-extrabold ${c.tab === "pending" && c.value > 0 ? "text-[#f6b94a]" : "text-white"}`}>
+                {c.value}
+              </div>
             </button>
-          ))}
-        </div>
-
-        <div className="relative w-full md:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7886a5]" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name or username..."
-            className="w-full rounded-xl border border-[#253454] bg-[#0d1427] py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-[#3478ff]"
-          />
-        </div>
+          );
+        })}
       </div>
 
-      {/* Users Table */}
-      <div className="glass-card rounded-2xl overflow-hidden">
+      {/* Priority Queue: Pending Approvals (always crystal clear at the top) */}
+      {pendingUsers.length > 0 && (
+        <section className="rounded-2xl border border-[#f6b94a]/45 bg-[#f6b94a]/[0.06] p-5 space-y-3.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="flex h-2.5 w-2.5 rounded-full bg-[#f6b94a] animate-pulse" />
+              <h2 className="text-sm font-extrabold text-white">
+                Needs Your Approval ({pendingUsers.length})
+              </h2>
+            </div>
+            <span className="text-[11px] text-[#f6b94a] font-medium">
+              Live — approved users unlock immediately
+            </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {pendingUsers.map((u) => {
+              const isBusy = busyUid === u.uid;
+              return (
+                <div
+                  key={u.uid}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#253454] bg-[#0d1427] p-4"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f6b94a]/20 border border-[#f6b94a]/40 text-sm font-extrabold text-[#f6b94a]">
+                      {(u.name || u.username || "U").slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-white truncate">
+                        {u.name || u.username}
+                      </div>
+                      <div className="text-xs font-mono text-[#20c8f5] truncate">
+                        @{u.username}
+                      </div>
+                      <div className="text-[11px] text-[#7886a5]">
+                        {formatDate(u.createdAt)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setStatus(u, "approved")}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#20c997] px-3 py-2 text-xs font-bold text-[#08121a] hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+                    >
+                      <Check className="h-3.5 w-3.5 stroke-[3]" /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setStatus(u, "rejected")}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#f16c75]/50 bg-[#f16c75]/15 px-3 py-2 text-xs font-bold text-[#f16c75] hover:bg-[#f16c75]/25 transition cursor-pointer disabled:opacity-50"
+                    >
+                      <X className="h-3.5 w-3.5 stroke-[3]" /> Reject
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Clean Tabs + Search Bar */}
+      <section className="rounded-2xl border border-[#253454] bg-[#0d1427] overflow-hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#253454] px-4 py-3.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {tabs.map((t) => {
+              const active = filter === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setFilter(t.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    active
+                      ? "bg-[#3478ff] text-white"
+                      : "text-[#a7b2cb] hover:bg-[#15213c] hover:text-white"
+                  }`}
+                >
+                  {t.label}
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-[#15213c] text-[#a7b2cb]"
+                    }`}
+                  >
+                    {t.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-full lg:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7886a5]" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name or username..."
+              className="w-full rounded-lg border border-[#253454] bg-[#080d1b] py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-[#3478ff]"
+            />
+          </div>
+        </div>
+
+        {/* Clean Users Table */}
         {loadingList ? (
-          <div className="flex items-center justify-center gap-2 p-12 text-xs text-[#a7b2cb]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#20c8f5]" /> Loading users live...
+          <div className="flex items-center justify-center gap-2 py-16 text-xs text-[#a7b2cb]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#20c8f5]" />
+            Loading registered users...
           </div>
         ) : filtered.length === 0 ? (
-          <div className="p-12 text-center text-sm text-[#7886a5]">
-            {users.length === 0
-              ? "No user registrations yet. When a new user registers, they'll appear here instantly for approval."
-              : "No users match this filter."}
+          <div className="py-16 px-4 text-center space-y-1.5">
+            <div className="text-sm font-bold text-white">
+              {studentUsers.length === 0
+                ? "No users registered yet"
+                : filter === "blocked"
+                ? "No rejected or disabled users found"
+                : `No ${filter === "all" ? "" : filter + " "}users found`}
+            </div>
+            <p className="text-xs text-[#7886a5]">
+              {studentUsers.length === 0
+                ? "As soon as someone registers on DEVPATH, they'll appear here immediately for approval."
+                : "Try switching tabs or clearing your search."}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#253454] bg-[#0d1427]/80 text-[11px] uppercase tracking-wider text-[#7886a5]">
+              <thead className="border-b border-[#253454]/80 bg-[#080d1b]/60 text-[11px] font-semibold uppercase tracking-wider text-[#7886a5]">
                 <tr>
-                  <th className="px-5 py-3.5">User</th>
-                  <th className="px-4 py-3.5">Username</th>
-                  <th className="px-4 py-3.5">Role</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-4 py-3.5">Registered</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+                  <th className="px-5 py-3">Name</th>
+                  <th className="px-4 py-3">Username</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Registered</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#253454]/60">
+              <tbody className="divide-y divide-[#253454]/55">
                 {filtered.map((u) => {
                   const isBusy = busyUid === u.uid;
-                  const isSelfAdmin = u.role === "ADMIN";
                   return (
-                    <tr key={u.uid} className="hover:bg-[#15213c]/45 transition">
+                    <tr key={u.uid} className="hover:bg-[#15213c]/40 transition">
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-2.5">
                           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3478ff] to-[#8055ff] text-[11px] font-bold text-white">
                             {(u.name || u.username || "U").slice(0, 1).toUpperCase()}
                           </span>
-                          <span className="font-semibold text-white">{u.name || u.username}</span>
+                          <span className="font-semibold text-white">
+                            {u.name || u.username}
+                          </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-[#20c8f5]">@{u.username}</td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                            isSelfAdmin
-                              ? "bg-[#8055ff]/20 text-[#c4b5fd]"
-                              : "bg-slate-800 text-[#a7b2cb]"
-                          }`}
-                        >
-                          {u.role}
-                        </span>
+                      <td className="px-4 py-3.5 font-mono text-[#20c8f5]">
+                        @{u.username}
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
                             u.status === "approved"
                               ? "bg-[#20c997]/15 text-[#20c997]"
                               : u.status === "pending"
@@ -352,6 +503,11 @@ export function SparkAdminPanel() {
                               : "bg-[#f16c75]/15 text-[#f16c75]"
                           }`}
                         >
+                          {u.status === "approved" && <CheckCircle2 className="h-3 w-3" />}
+                          {u.status === "pending" && <Clock className="h-3 w-3" />}
+                          {(u.status === "rejected" || u.status === "disabled") && (
+                            <XCircle className="h-3 w-3" />
+                          )}
                           {u.status}
                         </span>
                       </td>
@@ -359,51 +515,47 @@ export function SparkAdminPanel() {
                         {formatDate(u.createdAt)}
                       </td>
                       <td className="px-5 py-3.5">
-                        {isSelfAdmin ? (
-                          <div className="text-right text-[11px] text-[#7886a5]">Owner</div>
-                        ) : (
-                          <div className="flex items-center justify-end gap-1.5">
-                            {u.status !== "approved" && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => setStatus(u, "approved")}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#20c997]/20 border border-[#20c997]/40 px-2.5 py-1.5 text-[11px] font-bold text-[#20c997] hover:bg-[#20c997]/30 transition cursor-pointer disabled:opacity-50"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                              </button>
-                            )}
-                            {u.status === "pending" && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => setStatus(u, "rejected")}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#f16c75]/15 border border-[#f16c75]/40 px-2.5 py-1.5 text-[11px] font-bold text-[#f16c75] hover:bg-[#f16c75]/25 transition cursor-pointer disabled:opacity-50"
-                              >
-                                <XCircle className="h-3.5 w-3.5" /> Reject
-                              </button>
-                            )}
-                            {u.status === "approved" && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => setStatus(u, "disabled")}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#f6b94a]/15 border border-[#f6b94a]/40 px-2.5 py-1.5 text-[11px] font-bold text-[#f6b94a] hover:bg-[#f6b94a]/25 transition cursor-pointer disabled:opacity-50"
-                              >
-                                <Ban className="h-3.5 w-3.5" /> Disable
-                              </button>
-                            )}
+                        <div className="flex items-center justify-end gap-1.5">
+                          {u.status !== "approved" && (
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => removeUser(u)}
-                              title="Remove record"
-                              className="rounded-lg border border-[#253454] p-1.5 text-[#7886a5] hover:border-[#f16c75] hover:text-[#f16c75] transition cursor-pointer disabled:opacity-50"
+                              onClick={() => setStatus(u, "approved")}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#20c997]/20 border border-[#20c997]/40 px-2.5 py-1.5 text-[11px] font-bold text-[#20c997] hover:bg-[#20c997]/30 transition cursor-pointer disabled:opacity-50"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Check className="h-3 w-3 stroke-[2.5]" /> Approve
                             </button>
-                          </div>
-                        )}
+                          )}
+                          {u.status === "pending" && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setStatus(u, "rejected")}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#f16c75]/15 border border-[#f16c75]/40 px-2.5 py-1.5 text-[11px] font-bold text-[#f16c75] hover:bg-[#f16c75]/25 transition cursor-pointer disabled:opacity-50"
+                            >
+                              <X className="h-3 w-3 stroke-[2.5]" /> Reject
+                            </button>
+                          )}
+                          {u.status === "approved" && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setStatus(u, "disabled")}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#f6b94a]/15 border border-[#f6b94a]/40 px-2.5 py-1.5 text-[11px] font-bold text-[#f6b94a] hover:bg-[#f6b94a]/25 transition cursor-pointer disabled:opacity-50"
+                            >
+                              <Ban className="h-3 w-3" /> Disable
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => removeUser(u)}
+                            title="Delete user record"
+                            className="rounded-lg border border-[#253454] p-1.5 text-[#7886a5] hover:border-[#f16c75] hover:text-[#f16c75] transition cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -412,7 +564,7 @@ export function SparkAdminPanel() {
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

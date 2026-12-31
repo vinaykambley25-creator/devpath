@@ -7,6 +7,7 @@ import { Terminal, ArrowRight, Loader2 } from "lucide-react";
 import {
   firebaseLogin,
   formatFirebaseAuthError,
+  isAdminFirebaseUser,
   isFirebaseAuthEnabled,
 } from "@/lib/firebase-client";
 
@@ -24,8 +25,8 @@ export default function LoginPage() {
     setLoading(true);
     try {
       if (useFirebase) {
-        await firebaseLogin(email, password);
-        router.push("/");
+        const signedIn = await firebaseLogin(email, password);
+        router.push(isAdminFirebaseUser(signedIn.email) ? "/admin" : "/");
         return;
       }
       const res = await fetch("/api/auth/login", {

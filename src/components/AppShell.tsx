@@ -36,6 +36,7 @@ import { DevPathLogo } from "./DevPathLogo";
 import { IntroExperience } from "./motion/IntroExperience";
 import { PageTransition } from "./motion/PageTransition";
 import { AuthGate, type GateUser } from "./AuthGate";
+import { SparkAdminPanel } from "./SparkAdminPanel";
 import { firebaseLogout, isFirebaseAuthEnabled } from "@/lib/firebase-client";
 
 interface NavUser {
@@ -97,6 +98,9 @@ export function AppShell({
   const [notifOpen, setNotifOpen] = useState(false);
   const [fbUser, setFbUser] = useState<GateUser | null>(null);
   const user = isFirebaseAuthEnabled() ? fbUser : initialUser;
+  const isAdminOnlyView =
+    user?.role === "ADMIN" &&
+    (pathname?.startsWith("/admin") || (isFirebaseAuthEnabled() && pathname === "/"));
 
   const handleAuthUser = useCallback((u: GateUser | null) => {
     setFbUser(u);
@@ -112,6 +116,57 @@ export function AppShell({
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
     router.refresh();
+  }
+
+  // Dedicated, clutter-free Admin Console shell (ZERO student learning menus!)
+  if (isAdminOnlyView) {
+    return (
+      <AuthGate onAuthUser={handleAuthUser}>
+        <div className="min-h-screen flex flex-col bg-[#080d1b] text-white">
+          <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#253454] bg-[#0d1427]/95 px-4 sm:px-6 backdrop-blur-xl">
+            <div className="flex items-center gap-3 min-w-0">
+              <Link href="/admin" className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0b132b] border border-white/10">
+                  <DevPathLogo size={24} />
+                </div>
+                <span className="font-extrabold tracking-tight text-white">DEVPATH</span>
+              </Link>
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#8055ff]/45 bg-[#8055ff]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#c4b5fd]">
+                <Shield className="h-3 w-3" /> Admin Console
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Link
+                href="/roadmap"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#253454] bg-[#111b33] px-3 py-1.5 text-xs font-medium text-[#a7b2cb] hover:border-[#3478ff] hover:text-white transition"
+              >
+                Student View
+              </Link>
+              <ThemeToggle />
+              <div className="hidden md:flex items-center gap-2 rounded-full border border-[#253454] bg-[#111b33] py-1 pl-1 pr-3 text-xs font-semibold text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#8055ff] to-[#3478ff] text-[11px] font-bold text-white keep-white">
+                  A
+                </span>
+                <span>Devpath2026</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#f16c75]/40 bg-[#f16c75]/10 px-3 py-1.5 text-xs font-bold text-[#f16c75] hover:bg-[#f16c75]/20 transition cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Sign Out
+              </button>
+            </div>
+          </header>
+          <main className="flex-1 min-w-0">
+            <PageTransition>
+              {isFirebaseAuthEnabled() && pathname === "/" ? <SparkAdminPanel /> : children}
+            </PageTransition>
+          </main>
+        </div>
+      </AuthGate>
+    );
   }
 
   return (
