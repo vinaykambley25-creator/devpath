@@ -6,22 +6,55 @@ service cloud.firestore {
         && request.auth.token.email == "devpath2026@users.devpath.app";
     }
 
+    function autoApproveEnabled() {
+      return exists(/databases/$(database)/documents/siteConfig/global)
+        && get(/databases/$(database)/documents/siteConfig/global).data.requireApproval == false;
+    }
+
+    function registrationsOpen() {
+      return !exists(/databases/$(database)/documents/siteConfig/global)
+        || get(/databases/$(database)/documents/siteConfig/global).data.allowRegistrations != false;
+    }
+
     match /users/{userId} {
-      // Admin (Devpath2026) has full read/write/delete access to manage and approve all users
+      // Admin (Devpath2026) has full control to view, approve, reject, disable, add notes, and delete users
       allow read, write, delete: if isAdmin();
 
       // Any signed-in user can read their OWN record to check approval status
       allow read: if request.auth != null && request.auth.uid == userId;
 
-      // Newly registered users can only create their OWN record with status "pending" and role "STUDENT"
+      // Newly registered user can only create their OWN record as STUDENT
+      // Status must be "pending" unless admin explicitly turned off manual approval
       allow create: if request.auth != null
         && request.auth.uid == userId
+        && registrationsOpen()
         && request.resource.data.uid == userId
         && request.resource.data.role == "STUDENT"
-        && request.resource.data.status == "pending";
+        && (
+          request.resource.data.status == "pending"
+          || (autoApproveEnabled() && request.resource.data.status == "approved")
+        );
 
-      // Regular users cannot approve themselves or modify status/role
+      // Students cannot modify their role/status/notes or delete themselves
       allow update, delete: if false;
+    }
+
+    // Global site configuration (feature flags, maintenance mode, registration rules, tagline)
+    match /siteConfig/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Live site announcements shown to students
+    match /announcements/{id} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.active == true);
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Admin-added custom information, resources, updates, and new feature notes
+    match /siteContent/{id} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.published == true);
+      allow create, update, delete: if isAdmin();
     }
 
     // Deny everything else by default

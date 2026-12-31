@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -37,7 +37,15 @@ import { IntroExperience } from "./motion/IntroExperience";
 import { PageTransition } from "./motion/PageTransition";
 import { AuthGate, type GateUser } from "./AuthGate";
 import { SparkAdminPanel } from "./SparkAdminPanel";
+import { LiveSiteBanner } from "./LiveSiteBanner";
 import { firebaseLogout, isFirebaseAuthEnabled } from "@/lib/firebase-client";
+import {
+  DEFAULT_SITE_CONFIG,
+  subscribePublishedSiteContent,
+  subscribeSiteConfig,
+  type SiteConfig,
+  type SiteContentItem,
+} from "@/lib/firebase-site";
 
 interface NavUser {
   id: string;
@@ -97,10 +105,33 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [fbUser, setFbUser] = useState<GateUser | null>(null);
+  const [liveCfg, setLiveCfg] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [liveUpdates, setLiveUpdates] = useState<SiteContentItem[]>([]);
   const user = isFirebaseAuthEnabled() ? fbUser : initialUser;
   const isAdminOnlyView =
     user?.role === "ADMIN" &&
     (pathname?.startsWith("/admin") || (isFirebaseAuthEnabled() && pathname === "/"));
+
+  useEffect(() => {
+    if (!isFirebaseAuthEnabled()) return;
+    const u1 = subscribeSiteConfig(setLiveCfg);
+    const u2 = user ? subscribePublishedSiteContent(setLiveUpdates) : () => {};
+    return () => {
+      u1();
+      u2();
+    };
+  }, [user]);
+
+  const visibleGroups = GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((item) => {
+      if (isFirebaseAuthEnabled()) {
+        if (!liveCfg.featureAiTools && item.href === "/ai-tools") return false;
+        if (!liveCfg.featureCodingLabs && item.href === "/lab") return false;
+      }
+      return true;
+    }),
+  }));
 
   const handleAuthUser = useCallback((u: GateUser | null) => {
     setFbUser(u);
@@ -210,7 +241,7 @@ export function AppShell({
 
         {/* Navigation Groups */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Main navigation">
-          {GROUPS.map((group, gi) => (
+          {visibleGroups.map((group, gi) => (
             <div key={gi}>
               {group.label && !collapsed && (
                 <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7886a5]">
@@ -343,7 +374,7 @@ export function AppShell({
               </button>
             </div>
             <div className="mt-4 space-y-4">
-              {GROUPS.map((g, gi) => (
+              {visibleGroups.map((g, gi) => (
                 <div key={gi}>
                   {g.label && (
                     <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-[#7886a5]">{g.label}</div>
@@ -431,7 +462,27 @@ export function AppShell({
                       Close
                     </button>
                   </div>
-                  <div className="space-y-2 text-xs text-[#a7b2cb]">
+                  <div className="space-y-2 text-xs text-[#a7b2cb] max-h-72 overflow-y-auto">
+                    {liveUpdates.length > 0 &&
+                      liveUpdates.slice(0, 5).map((u) => (
+                        <div key={u.id} className="rounded-xl border border-[#8055ff]/35 bg-[#8055ff]/10 p-2.5">
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-[#c4b5fd]">
+                            {u.category}
+                          </span>
+                          <strong className="text-white block">{u.title}</strong>
+                          <span>{u.summary}</span>
+                          {u.url && (
+                            <a
+                              href={u.url}
+                              target={u.url.startsWith("/") ? undefined : "_blank"}
+                              rel={u.url.startsWith("/") ? undefined : "noopener noreferrer"}
+                              className="mt-1 inline-block text-[11px] font-semibold text-[#20c8f5] hover:underline"
+                            >
+                              Open →
+                            </a>
+                          )}
+                        </div>
+                      ))}
                     <div className="rounded-xl border border-[#253454] bg-[#0d1427] p-2.5">
                       <strong className="text-white block">92 Lessons Ready</strong>
                       Stages 01–17 are live with 3 depth levels &amp; quizzes.
@@ -472,6 +523,8 @@ export function AppShell({
             )}
           </div>
         </header>
+
+        <LiveSiteBanner />
 
         <main className="flex-1 min-w-0">
           <PageTransition>{children}</PageTransition>

@@ -28,6 +28,11 @@ import {
   subscribeUserRecord,
   type SparkUserRecord,
 } from "@/lib/firebase-client";
+import {
+  DEFAULT_SITE_CONFIG,
+  subscribeSiteConfig,
+  type SiteConfig,
+} from "@/lib/firebase-site";
 import { DevPathLogo } from "./DevPathLogo";
 
 export interface GateUser {
@@ -50,6 +55,7 @@ export function AuthGate({
   const [checking, setChecking] = useState(enabled);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
   const [userRecord, setUserRecord] = useState<SparkUserRecord | null>(null);
+  const [siteCfg, setSiteCfg] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
   const [recordError, setRecordError] = useState("");
   const [mode, setMode] = useState<"register" | "login">("register");
 
@@ -58,6 +64,11 @@ export function AuthGate({
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeSiteConfig(setSiteCfg);
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -153,13 +164,36 @@ export function AuthGate({
     );
   }
 
-  // Signed in & (Admin OR Approved) → Full access!
+  // Signed in & (Admin OR Approved and not under maintenance) → Full access!
   if (
     isAuthPage ||
     (fbUser &&
-      (isAdminFirebaseUser(fbUser.email) || userRecord?.status === "approved"))
+      (isAdminFirebaseUser(fbUser.email) ||
+        (userRecord?.status === "approved" && !siteCfg.maintenanceMode)))
   ) {
     return <>{children}</>;
+  }
+
+  // Maintenance mode screen for approved students (Admin still has full console access!)
+  if (fbUser && userRecord?.status === "approved" && siteCfg.maintenanceMode) {
+    return (
+      <div className="fixed inset-0 z-[150] flex items-center justify-center bg-[#080d1b] px-4 py-8">
+        <div className="w-full max-w-md rounded-3xl border border-[#f6b94a]/45 bg-[#0d1427] p-8 text-center shadow-2xl space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f6b94a]/15 border border-[#f6b94a]/40">
+            <Clock className="h-7 w-7 text-[#f6b94a]" />
+          </div>
+          <h1 className="text-2xl font-extrabold text-white">{siteCfg.siteName} Maintenance</h1>
+          <p className="text-sm text-[#a7b2cb]">{siteCfg.maintenanceMessage}</p>
+          <button
+            type="button"
+            onClick={() => firebaseLogout()}
+            className="mt-2 inline-flex items-center justify-center gap-2 rounded-xl border border-[#253454] bg-[#111b33] px-5 py-2.5 text-xs font-bold text-[#a7b2cb] hover:text-white cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" /> Sign Out
+          </button>
+        </div>
+      </div>
+    );
   }
 
   // Signed in as student, waiting for admin approval / rejected / disabled / DB setup needed
@@ -254,6 +288,11 @@ export function AuthGate({
     setLoading(true);
     try {
       if (mode === "register") {
+        if (!siteCfg.allowRegistrations) {
+          setError("New registrations are currently paused by the administrator.");
+          setLoading(false);
+          return;
+        }
         if (name.trim().length < 2) {
           setError("Please enter your full name (at least 2 characters).");
           setLoading(false);
@@ -286,15 +325,19 @@ export function AuthGate({
             <DevPathLogo size={34} />
           </div>
           <div className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#20c8f5]">
-            DEVPATH
+            {siteCfg.siteName || "DEVPATH"}
           </div>
           <h1 className="mt-1 text-2xl font-extrabold text-white">
             {mode === "register" ? "Create Your Account" : "Welcome Back"}
           </h1>
           <p className="mt-1 text-xs text-[#a7b2cb]">
             {mode === "register"
-              ? "Register with a username. Access unlocks once approved by the admin."
-              : "Enter your username and password to continue."}
+              ? !siteCfg.allowRegistrations
+                ? "New registrations are currently paused by the administrator."
+                : siteCfg.requireApproval
+                ? "Register with a username. Access unlocks once approved by the admin."
+                : "Create your account to start learning right away."
+              : siteCfg.tagline || "Enter your username and password to continue."}
           </p>
         </div>
 

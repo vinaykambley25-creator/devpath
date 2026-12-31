@@ -58,6 +58,7 @@ export interface SparkUserRecord {
   email: string;
   role: "ADMIN" | "STUDENT";
   status: UserApprovalStatus;
+  adminNote?: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   approvedAt?: Timestamp | null;
@@ -162,16 +163,29 @@ export async function ensureUserRecord(user: FirebaseUser): Promise<void> {
 
   const snap = await getDoc(ref);
   if (!snap.exists()) {
+    let autoApprove = false;
+    if (!isAdmin) {
+      try {
+        const cfgSnap = await getDoc(doc(db, "siteConfig", "global"));
+        if (cfgSnap.exists() && cfgSnap.data()?.requireApproval === false) {
+          autoApprove = true;
+        }
+      } catch {
+        autoApprove = false;
+      }
+    }
+    const initialStatus: UserApprovalStatus = isAdmin || autoApprove ? "approved" : "pending";
     await setDoc(ref, {
       uid: user.uid,
       username: extractUsername(user.email),
       name: formatDisplayName(user.displayName, user.email),
       email: (user.email || "").toLowerCase(),
       role: isAdmin ? "ADMIN" : "STUDENT",
-      status: isAdmin ? "approved" : "pending",
+      status: initialStatus,
+      adminNote: "",
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      ...(isAdmin ? { approvedAt: serverTimestamp() } : {}),
+      ...(initialStatus === "approved" ? { approvedAt: serverTimestamp() } : {}),
     });
   } else if (isAdmin) {
     const data = snap.data() as Partial<SparkUserRecord>;
